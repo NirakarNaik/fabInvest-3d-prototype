@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FabInvest × Soulace Villas — Interactive 3D Investor Preview (Trial Prototype)</title>
+  <meta name="description" content="Illustrative 3D villa walkthrough and investor decision prototype built on public specifications for Soulace by Modern Spaaces (Sarjapur Road, Bangalore)." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="theme-day">
+  <!-- Fullscreen 3D Canvas Container -->
+  <div id="canvas-container" aria-label="Interactive 3D villa model"></div>
+
+  <!-- Loading Overlay -->
+  <div id="loader" class="loader">
+    <div class="loader-card">
+      <div class="loader-mark"></div>
+      <div class="loader-title">Preparing 3D Villa Model</div>
+      <div class="loader-sub">Soulace by Modern Spaaces · G+2 Sample (3,387 sq.ft)</div>
+    </div>
+  </div>
+
+  <!-- Offline / CDN Fallback Notice -->
+  <div id="webgl-error" class="webgl-error hidden">
+    <div class="webgl-error-card">
+      <h2>3D Engine Couldn't Load</h2>
+      <p id="webgl-error-msg">This trial prototype loads Three.js from a CDN. Please check your internet connection and reload the page.</p>
+      <button type="button" id="retry-btn" class="btn-primary">Reload Preview</button>
+    </div>
+  </div>
+
+  <!-- Floating 3D Hotspot Labels Layer -->
+  <div id="hotspot-layer" class="hotspot-layer" aria-hidden="false"></div>
+
+  <!-- Top Header Bar -->
+  <header class="topbar">
+    <div class="brand-group">
+      <div class="brand-badge">
+        <span class="brand-dot"></span>
+        <span class="brand-name">fab<span class="accent">invest</span></span>
+      </div>
+      <div class="brand-divider"></div>
+      <div class="project-meta">
+        <div class="project-title-row">
+          <span class="project-name">Soulace Villas</span>
+          <span class="status-pill status-exited">100% Exited Case</span>
+          <span class="status-pill status-concept">Trial Concept</span>
+        </div>
+        <div class="project-sub">Modern Spaaces · Sarjapur Rd, Bangalore · G+2 Sample (~3,387 sq.ft)</div>
+      </div>
+    </div>
+
+    <div class="toolbar-center" role="group" aria-label="Camera modes">
+      <button type="button" class="mode-btn active" data-mode="dollhouse" id="mode-dollhouse">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3L3 8l9 5 9-5-9-5z"/><path d="M3 16l9 5 9-5"/><path d="M3 12l9 5 9-5"/></svg>
+        <span>Dollhouse</span>
+      </button>
+      <button type="button" class="mode-btn" data-mode="walk" id="mode-walk">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="5" r="2.5"/><path d="M10 21l2-6 2 6M8 12l4-2 4 2M9 12l-1 4M15 12l1 4"/></svg>
+        <span>Walk Inside</span>
+      </button>
+      <button type="button" class="mode-btn" data-mode="exploded" id="mode-exploded">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="4" rx="1"/><rect x="4" y="10" width="16" height="4" rx="1"/><rect x="4" y="16" width="16" height="4" rx="1"/></svg>
+        <span>Exploded</span>
+      </button>
+    </div>
+
+    <div class="toolbar-right">
+      <button type="button" class="icon-pill" id="toggle-lighting" title="Switch Day / Dusk lighting">
+        <span id="lighting-icon">☀</span>
+        <span id="lighting-label">Day</span>
+      </button>
+      <button type="button" class="icon-pill active" id="toggle-hotspots" title="Toggle investor hotspots">
+        <span class="dot-indicator"></span>
+        <span>Hotspots</span>
+      </button>
+      <button type="button" class="icon-pill brief-toggle" id="toggle-brief" title="Open Investor Deal Brief">
+        <span>Deal Brief</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Left Floor Switcher Rail -->
+  <aside class="floor-rail" aria-label="Floor selector">
+    <div class="rail-label">LEVEL</div>
+    <button type="button" class="floor-btn active" data-floor="all">All</button>
+    <button type="button" class="floor-btn" data-floor="2">2F<span class="floor-sub">Sky</span></button>
+    <button type="button" class="floor-btn" data-floor="1">1F<span class="floor-sub">Suites</span></button>
+    <button type="button" class="floor-btn" data-floor="0">G<span class="floor-sub">Living</span></button>
+    <div class="rail-sep"></div>
+    <button type="button" class="floor-btn floor-reset" id="reset-cam" title="Reset camera view">↺</button>
+  </aside>
+
+  <!-- Active Room / Hotspot Insight Card (Bottom-Left) -->
+  <section id="insight-card" class="insight-card hidden" aria-live="polite">
+    <div class="insight-header">
+      <div>
+        <div class="insight-kicker" id="insight-kicker">GROUND FLOOR · INVESTOR INSIGHT</div>
+        <h3 class="insight-title" id="insight-title">Living Hall</h3>
+      </div>
+      <button type="button" class="close-btn" id="close-insight" aria-label="Close insight">&times;</button>
+    </div>
+    <p class="insight-body" id="insight-body"></p>
+    <div class="insight-metrics" id="insight-metrics"></div>
+    <div class="insight-actions">
+      <button type="button" class="btn-chip" id="insight-walk-btn">Stand Inside Room</button>
+      <button type="button" class="btn-chip btn-chip-ghost" id="insight-next-btn">Next Highlight →</button>
+    </div>
+  </section>
+
+  <!-- Right Collapsible Investor Deal Brief Panel -->
+  <aside id="deal-panel" class="deal-panel" aria-label="Investor Deal Brief">
+    <div class="deal-header">
+      <div>
+        <div class="deal-kicker">ILLUSTRATIVE INVESTOR BRIEF</div>
+        <h2>Soulace by Modern Spaaces</h2>
+      </div>
+      <button type="button" class="close-btn" id="close-brief" aria-label="Collapse deal brief">&times;</button>
+    </div>
+
+    <div class="deal-tabs" role="tablist">
+      <button type="button" class="deal-tab active" data-tab="overview">Overview</button>
+      <button type="button" class="deal-tab" data-tab="calc">Slot Calc</button>
+      <button type="button" class="deal-tab" data-tab="check">Checklist</button>
+    </div>
+
+    <div class="deal-scroll">
+      <!-- TAB: Overview -->
+      <div class="tab-pane active" id="tab-overview">
+        <div class="stat-grid">
+          <div class="stat-tile">
+            <span class="stat-label">Total Raise</span>
+            <span class="stat-val">₹12.25 Cr</span>
+            <span class="stat-note">~22,000 sq.ft pool</span>
+          </div>
+          <div class="stat-tile highlight">
+            <span class="stat-label">Actual Exit</span>
+            <span class="stat-val">~18% ROI</span>
+            <span class="stat-note">Proj. 16–18% · ~1 Yr</span>
+          </div>
+          <div class="stat-tile">
+            <span class="stat-label">Min Ticket</span>
+            <span class="stat-val">₹25 Lakh</span>
+            <span class="stat-note">1 SPV slot</span>
+          </div>
+          <div class="stat-tile">
+            <span class="stat-label">Sample Villa</span>
+            <span class="stat-val">3,387 sq.ft</span>
+            <span class="stat-note">1,809 sq.ft plot · G+2</span>
+          </div>
+        </div>
+
+        <div class="section-block">
+          <div class="section-heading">Why Walk This Villa?</div>
+          <p class="section-copy">
+            Investors rarely buy a villa blind. This trial model translates public <strong>Soulace</strong> specs (4–5 BHK, G+2, private lift) into a navigable space so remote/NRI investors can assess <em>layout appeal &amp; resale demand</em> before committing ₹25L+.
+          </p>
+        </div>
+
+        <div class="section-block">
+          <div class="section-heading">Compare Entry Paths</div>
+          <div class="compare-grid">
+            <div class="compare-card">
+              <div class="compare-tag">End-Buyer Path</div>
+              <div class="compare-price">₹3.5 Cr+</div>
+              <div class="compare-meta">Full villa purchase, stamp duty &amp; direct holding</div>
+            </div>
+            <div class="compare-card accent-card">
+              <div class="compare-tag">FabInvest SPV Slot</div>
+              <div class="compare-price">₹25L+</div>
+              <div class="compare-meta">Fractional share in late-stage finished villas (~1 yr exit)</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-block">
+          <div class="section-heading">Verified Public Highlights</div>
+          <ul class="fact-list">
+            <li><span>Builder</span><strong>Modern Spaaces (CAT-A)</strong></li>
+            <li><span>Community</span><strong>266 Luxury Villas · BMRDA</strong></li>
+            <li><span>Valuation (2024)</span><strong>₹3.25 Cr assessed</strong></li>
+            <li><span>Stage</span><strong>Late Stage · Structurally Finished</strong></li>
+            <li><span>RERA ID</span><strong class="mono">PRM/KA/RERA/.../005667</strong></li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- TAB: Slot Calculator -->
+      <div class="tab-pane" id="tab-calc">
+        <div class="calc-box">
+          <div class="calc-row">
+            <label for="slot-slider">Illustrative Investment</label>
+            <strong id="calc-amount">₹50 Lakhs</strong>
+          </div>
+          <input type="range" id="slot-slider" min="25" max="200" step="25" value="50" />
+          <div class="calc-presets">
+            <button type="button" class="preset-btn" data-val="25">₹25L</button>
+            <button type="button" class="preset-btn active" data-val="50">₹50L</button>
+            <button type="button" class="preset-btn" data-val="100">₹1 Cr</button>
+            <button type="button" class="preset-btn" data-val="150">₹1.5 Cr</button>
+          </div>
+        </div>
+
+        <div class="calc-results">
+          <div class="calc-metric">
+            <span>Est. Payout (~18% Exit Case)</span>
+            <strong class="emerald" id="calc-payout">₹59.0 Lakhs</strong>
+          </div>
+          <div class="calc-metric">
+            <span>Est. Profit (1 Yr Tenure)</span>
+            <strong id="calc-profit">+₹9.0 Lakhs</strong>
+          </div>
+          <div class="calc-metric">
+            <span>Pool Share (of ₹12.25 Cr)</span>
+            <strong id="calc-share">4.08%</strong>
+          </div>
+          <div class="calc-metric">
+            <span>Approx. Villa Area Exposure</span>
+            <strong id="calc-sqft">~898 sq.ft</strong>
+          </div>
+        </div>
+
+        <p class="disclaimer-mini">
+          Illustrative calculation using publicly reported <em>Soulace</em> historical figures (~18% exit in ~1 yr; 22,000 sq.ft pool). Past results do not guarantee future returns. Not financial advice.
+        </p>
+      </div>
+
+      <!-- TAB: Investor Decision Checklist -->
+      <div class="tab-pane" id="tab-check">
+        <div class="score-banner">
+          <div>
+            <div class="score-label">Confidence Check</div>
+            <div class="score-sub" id="score-sub">Review items while walking the villa</div>
+          </div>
+          <div class="score-ring" id="score-val">0/5</div>
+        </div>
+
+        <div class="checklist">
+          <label class="check-item">
+            <input type="checkbox" class="inv-check" />
+            <span>
+              <strong>Builder &amp; Title Track Record</strong>
+              <small>Modern Spaaces, CAT-A rated, RERA registered</small>
+            </span>
+          </label>
+          <label class="check-item">
+            <input type="checkbox" class="inv-check" />
+            <span>
+              <strong>G+2 Resale Layout Quality</strong>
+              <small>4+ BHK suites, natural light &amp; family lounge flow</small>
+            </span>
+          </label>
+          <label class="check-item">
+            <input type="checkbox" class="inv-check" />
+            <span>
+              <strong>Private Lift Differentiation</strong>
+              <small>High appeal for multi-gen buyers on resale</small>
+            </span>
+          </label>
+          <label class="check-item">
+            <input type="checkbox" class="inv-check" />
+            <span>
+              <strong>Sarjapur Micro-Market Demand</strong>
+              <small>266-villa gated community, pool, 1.3km track &amp; courts</small>
+            </span>
+          </label>
+          <label class="check-item">
+            <input type="checkbox" class="inv-check" />
+            <span>
+              <strong>Exit &amp; Risk Comfort</strong>
+              <small>SPV structure understood; 1 yr+ horizon acceptable</small>
+            </span>
+          </label>
+        </div>
+
+        <div class="section-block">
+          <div class="section-heading">Why This Helps Exit Too</div>
+          <p class="section-copy">
+            The same interactive villa view used to raise investor capital today can be shared with <strong>end-buyers at exit time</strong> — shortening liquidation timelines.
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <div class="deal-footer">
+      <span>Concept demo built from public <code>fabinvest.in/soulace/</code> data. Layout is illustrative (no public floorplan).</span>
+    </div>
+  </aside>
+
+  <!-- Street View Hover Tooltip -->
+  <div id="sv-tooltip" class="sv-tooltip hidden" role="tooltip"></div>
+
+  <!-- Google Maps-style Directional Arrow Bar (Walk Mode) -->
+  <div id="sv-nav-bar" class="sv-nav-bar hidden" aria-label="Move to connected area"></div>
+
+  <!-- Bottom Room Quick-Nav Dock -->
+  <nav class="room-dock" aria-label="Jump to room">
+    <button type="button" class="room-chip active" data-room="exterior">Exterior</button>
+    <button type="button" class="room-chip" data-room="living">Living Hall</button>
+    <button type="button" class="room-chip" data-room="kitchen">Kitchen &amp; Dining</button>
+    <button type="button" class="room-chip" data-room="guest">Guest Bed</button>
+    <button type="button" class="room-chip" data-room="lift">Private Lift</button>
+    <button type="button" class="room-chip" data-room="master">Master Suite</button>
+    <button type="button" class="room-chip" data-room="lounge">Family Lounge</button>
+    <button type="button" class="room-chip" data-room="terrace">Sky Terrace</button>
+  </nav>
+
+  <!-- Walk-mode Controls Hint -->
+  <div id="walk-hint" class="walk-hint hidden">
+    <span><strong>Street View Mode:</strong> Click arrows on floor to move · Drag to look · Scroll to zoom · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span>
+  </div>
+
+  <!-- Touch / Mobile Controls hint (non-walk) -->
+  <div id="orbit-hint" class="orbit-hint">
+    Drag to orbit · Scroll to zoom · Click a hotspot or room
+  </div>
+
+  <!-- Three.js r128 (classic UMD scripts — zero build step, file:// compatible) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
